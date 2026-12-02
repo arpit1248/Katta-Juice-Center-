@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KATTA JUICE CENTER — Owner Dashboard</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+
+  <!-- PIN Lock Overlay -->
+  <div id="pinGate" class="fixed inset-0 z-50 bg-slate-900/95 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl text-center space-y-4">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl">🔐</div>
+      <div>
+        <h1 class="text-xl font-extrabold text-slate-900">Owner Dashboard</h1>
+        <p class="text-xs text-slate-500 mt-1">Enter Owner PIN to manage KATTA JUICE CENTER</p>
+      </div>
+      <form id="pinForm" class="space-y-3">
+        <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="Enter PIN (default: 1234)"
+          class="w-full text-center tracking-widest text-lg font-bold rounded-xl border border-slate-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        <p id="pinError" class="hidden text-xs font-semibold text-red-600">Incorrect PIN. Try again.</p>
+        <button type="submit" class="w-full rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3 text-sm shadow-md">Unlock Dashboard</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Dashboard -->
+  <div id="appShell" class="hidden">
+    <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-md">
+      <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">🍹</span>
+          <div>
+            <h1 id="stallTitle" class="text-base sm:text-lg font-extrabold tracking-tight">KATTA JUICE CENTER — Owner</h1>
+            <p class="text-[11px] text-slate-400">Live Order &amp; Menu Control</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="syncBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-800 border border-slate-700">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="syncText">Live</span>
+          </span>
+          <button id="soundToggleBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700">🔔 Sound: ON</button>
+          <button id="copyCustomerLinkBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700">🔗 Customer Link</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 py-5 space-y-5">
+      <!-- KPI Row -->
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+          <p class="text-xs font-semibold text-slate-500">Pending Orders</p>
+          <p id="kpiPending" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+          <p class="text-xs font-semibold text-slate-500">Preparing</p>
+          <p id="kpiAccepted" class="text-2xl font-extrabold text-sky-600 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+          <p class="text-xs font-semibold text-slate-500">Delivered Today</p>
+          <p id="kpiDelivered" class="text-2xl font-extrabold text-emerald-700 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
+          <p class="text-xs font-semibold text-slate-500">Today's Revenue</p>
+          <p id="kpiRevenue" class="text-2xl font-extrabold text-slate-900 mt-1">₹0</p>
+        </div>
+      </section>
+
+      <!-- Main Section Tabs -->
+      <div class="flex items-center justify-between flex-wrap gap-3">
+        <div class="inline-flex rounded-xl bg-white p-1 border border-slate-200 shadow-xs">
+          <button id="tabOrdersBtn" type="button" class="px-4 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white">Live Orders</button>
+          <button id="tabMenuBtn" type="button" class="px-4 py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900">Manage Menu</button>
+        </div>
+        <button id="refreshBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 hover:bg-slate-50 shadow-xs">↻ Refresh</button>
+      </div>
+
+      <!-- ORDERS SECTION -->
+      <section id="ordersSection" class="space-y-4">
+        <div id="orderFilters" class="flex items-center gap-2 flex-wrap"></div>
+        <div id="ordersGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        <div id="emptyOrders" class="hidden text-center py-14 bg-white rounded-2xl border border-slate-200">
+          <p class="text-slate-500 text-sm font-medium">No orders in this view yet.</p>
+          <p class="text-slate-400 text-xs mt-1">New customer orders will appear here automatically.</p>
+        </div>
+      </section>
+
+      <!-- MENU MANAGER SECTION -->
+      <section id="menuSection" class="hidden space-y-5">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
+          <h2 class="text-sm font-extrabold text-slate-900 mb-3">+ Add New Drink Item</h2>
+          <form id="addItemForm" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+            <input id="newItemName" type="text" placeholder="Drink Name (e.g. Mega Sprite)" required
+              class="lg:col-span-2 rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input id="newItemPrice" type="number" min="1" placeholder="Price (₹)" required
+              class="rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <select id="newItemCategory" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="Fresh & Nimbu">Fresh &amp; Nimbu</option>
+              <option value="Cold Drinks">Cold Drinks</option>
+              <option value="Mojitos">Mojitos</option>
+              <option value="Specials">Specials</option>
+            </select>
+            <select id="newItemImage" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="images/nimbu-pani.jpg">Nimbu Pani Photo</option>
+              <option value="images/soda.jpg">Soda Photo</option>
+              <option value="images/thums-up.jpg">Cola / Thums Up Photo</option>
+              <option value="images/sprite.jpg">Lemon-Lime / Sprite Photo</option>
+              <option value="images/mojito.jpg">Mojito Photo</option>
+            </select>
+            <button type="submit" class="rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm py-2 px-4">Add Item</button>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+            <h2 class="text-sm font-extrabold text-slate-900">Current Menu Items</h2>
+            <span id="ownerMenuCount" class="text-xs text-slate-500 font-semibold"></span>
+          </div>
+          <div id="ownerMenuList" class="divide-y divide-slate-100"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg"></div>
+
+  <script src="config.js"></script>
+  <script src="db.js"></script>
+  <script>
+    (function () {
+      const cfg = window.KATTA_CONFIG || {};
+      const db = window.KattaDB;
+      const expectedPin = String(cfg.OWNER_PIN || "1234");
+
+      document.getElementById("stallTitle").textContent = (cfg.STALL_NAME || "KATTA JUICE CENTER") + " — Owner";
+      document.getElementById("syncText").textContent = db.mode === "supabase" ? "Live Cloud" : "Local Mode";
+
+      let orders = [];
+      let menuItems = [];
+      let orderFilter = "active";
+      let soundOn = true;
+      let lastPendingIds = new Set();
+      let initializedOrders = false;
+
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.remove("hidden");
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => el.classList.add("hidden"), 2600);
+      }
+
+      function playChime() {
+        if (!soundOn) return;
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(660, ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14);
+          gain.gain.setValueAtTime(0.12, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.36);
+        } catch (_) {}
+      }
+
+      // PIN Gate
+      function unlockDashboard() {
+        document.getElementById("pinGate").classList.add("hidden");
+        document.getElementById("appShell").classList.remove("hidden");
+        try { sessionStorage.setItem("katta_owner_unlocked", "1"); } catch (_) {}
+        loadAll();
+      }
+
+      try {
+        if (sessionStorage.getItem("katta_owner_unlocked") === "1") {
+          unlockDashboard();
+        }
+      } catch (_) {}
+
+      document.getElementById("pinForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const val = document.getElementById("pinInput").value.trim();
+        if (val === expectedPin) {
+          unlockDashboard();
+        } else {
+          document.getElementById("pinError").classList.remove("hidden");
+        }
+      });
+
+      // KPIs & Filters
+      function renderKPIs() {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const pending = orders.filter((o) => o.status === "pending").length;
+        const accepted = orders.filter((o) => o.status === "accepted").length;
+        const deliveredToday = orders.filter((o) => o.status === "delivered" && (o.created_at || "").slice(0, 10) === todayStr);
+        const revenue = deliveredToday.reduce((s, o) => s + (Number(o.total_amount) || 0), 0);
+
+        document.getElementById("kpiPending").textContent = String(pending);
+        document.getElementById("kpiAccepted").textContent = String(accepted);
+        document.getElementById("kpiDelivered").textContent = String(deliveredToday.length);
+        document.getElementById("kpiRevenue").textContent = "₹" + revenue;
+      }
+
+      function renderOrderFilters() {
+        const filters = [
+          { id: "active", label: "Active" },
+          { id: "pending", label: "Pending" },
+          { id: "accepted", label: "Preparing" },
+          { id: "delivered", label: "Delivered" },
+          { id: "all", label: "All" }
+        ];
+        const wrap = document.getElementById("orderFilters");
+        wrap.innerHTML = "";
+        filters.forEach((f) => {
+          const active = orderFilter === f.id;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = f.label;
+          btn.className = active
+            ? "px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-700 text-white"
+            : "px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50";
+          btn.addEventListener("click", () => {
+            orderFilter = f.id;
+            renderOrderFilters();
+            renderOrders();
+          });
+          wrap.appendChild(btn);
+        });
+      }
+
+      function formatTime(iso) {
+        if (!iso) return "";
+        try {
+          return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        } catch (_) {
+          return "";
+        }
+      }
+
+      function renderOrders() {
+        const grid = document.getElementById("ordersGrid");
+        const empty = document.getElementById("emptyOrders");
+
+        const filtered = orders.filter((o) => {
+          if (orderFilter === "active") return o.status === "pending" || o.status === "accepted";
+          if (orderFilter === "all") return true;
+          return o.status === orderFilter;
+        });
+
+        grid.innerHTML = "";
+        if (filtered.length === 0) {
+          empty.classList.remove("hidden");
+          return;
+        }
+        empty.classList.add("hidden");
+
+        filtered.forEach((o) => {
+          const card = document.createElement("div");
+          const border = o.status === "pending"
+            ? "border-amber-300 ring-2 ring-amber-100"
+            : o.status === "accepted"
+            ? "border-sky-300"
+            : "border-slate-200";
+          card.className = `bg-white rounded-2xl p-4 border ${border} shadow-xs flex flex-col justify-between gap-3`;
+
+          const badgeMap = {
+            pending: "bg-amber-100 text-amber-800",
+            accepted: "bg-sky-100 text-sky-800",
+            delivered: "bg-emerald-100 text-emerald-800",
+            cancelled: "bg-red-100 text-red-700"
+          };
+
+          const itemsHtml = (o.items || [])
+            .map((it) => `<li class="flex justify-between text-xs text-slate-700"><span><strong class="text-slate-900">${it.qty}×</strong> ${it.name}</span><span>₹${it.price * it.qty}</span></li>`)
+            .join("");
+
+          card.innerHTML = `
+            <div class="space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-lg font-extrabold text-slate-900">#${o.token_number}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${badgeMap[o.status] || 'bg-slate-100 text-slate-700'}">${o.status}</span>
+                  </div>
+                  <p class="text-sm font-bold text-slate-800 mt-0.5">${o.customer_name}</p>
+                </div>
+                <div class="text-right">
+                  <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${o.payment_method === 'UPI' ? 'bg-purple-100 text-purple-800' : 'bg-stone-100 text-stone-700'}">${o.payment_method}</span>
+                  <p class="text-[11px] text-slate-400 mt-1">${formatTime(o.created_at)}</p>
+                </div>
+              </div>
+              ${o.note ? `<p class="text-xs bg-amber-50 text-amber-900 rounded-lg px-2.5 py-1.5 border border-amber-100">📝 ${o.note}</p>` : ''}
+              <ul class="space-y-1 border-t border-b border-slate-100 py-2">${itemsHtml}</ul>
+              <div class="flex items-center justify-between text-sm font-extrabold text-slate-900">
+                <span>Total</span>
+                <span>₹${o.total_amount}</span>
+              </div>
+            </div>
+            <div class="actions flex items-center gap-2 pt-1"></div>
+          `;
+
+          const actions = card.querySelector(".actions");
+          if (o.status === "pending") {
+            const acceptBtn = document.createElement("button");
+            acceptBtn.type = "button";
+            acceptBtn.textContent = "✓ Accept Order";
+            acceptBtn.className = "flex-1 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs py-2.5";
+            acceptBtn.addEventListener("click", () => handleStatusChange(o.id, "accepted"));
+
+            const cancelBtn = document.createElement("button");
+            cancelBtn.type = "button";
+            cancelBtn.textContent = "Cancel";
+            cancelBtn.className = "rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs py-2.5 px-3";
+            cancelBtn.addEventListener("click", () => handleStatusChange(o.id, "cancelled"));
+            actions.append(acceptBtn, cancelBtn);
+          } else if (o.status === "accepted") {
+            const deliverBtn = document.createElement("button");
+            deliverBtn.type = "button";
+            deliverBtn.textContent = "✓ Mark as Delivered";
+            deliverBtn.className = "flex-1 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs py-2.5";
+            deliverBtn.addEventListener("click", () => handleStatusChange(o.id, "delivered"));
+            actions.appendChild(deliverBtn);
+          }
+
+          grid.appendChild(card);
+        });
+      }
+
+      async function handleStatusChange(id, status) {
+        try {
+          await db.updateOrderStatus(id, status);
+          await loadOrders();
+          showToast("Order marked as " + status);
+        } catch (err) {
+          showToast("Failed to update order");
+        }
+      }
+
+      function renderOwnerMenu() {
+        const list = document.getElementById("ownerMenuList");
+        document.getElementById("ownerMenuCount").textContent = menuItems.length + " items";
+        list.innerHTML = "";
+        menuItems.forEach((item) => {
+          const row = document.createElement("div");
+          row.className = "px-5 py-3 flex flex-wrap items-center justify-between gap-3";
+          const avail = item.is_available !== false;
+          row.innerHTML = `
+            <div class="flex items-center gap-3 min-w-0">
+              <img src="${item.image_url || 'images/nimbu-pani.jpg'}" alt="${item.name}" class="w-11 h-11 rounded-xl object-cover bg-slate-100 shrink-0" />
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-slate-900 truncate">${item.name}</p>
+                <p class="text-xs text-slate-500">${item.category} • ₹${item.price}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" class="toggle-btn px-3 py-1.5 rounded-lg text-xs font-bold ${avail ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">
+                ${avail ? 'Available' : 'Out of Stock'}
+              </button>
+              <button type="button" class="del-btn px-2.5 py-1.5 rounded-lg text-xs font-bold bg-red-50 text-red-700 hover:bg-red-100">Delete</button>
+            </div>
+          `;
+          row.querySelector(".toggle-btn").addEventListener("click", async () => {
+            await db.updateMenuItem(item.id, { is_available: !avail });
+            await loadMenu();
+            showToast(item.name + (!avail ? " is now Available" : " marked Out of Stock"));
+          });
+          row.querySelector(".del-btn").addEventListener("click", async () => {
+            await db.deleteMenuItem(item.id);
+            await loadMenu();
+            showToast("Deleted " + item.name);
+          });
+          list.appendChild(row);
+        });
+      }
+
+      async function loadOrders() {
+        orders = await db.getOrders();
+        const currentPending = new Set(orders.filter((o) => o.status === "pending").map((o) => o.id));
+        if (initializedOrders) {
+          for (const id of currentPending) {
+            if (!lastPendingIds.has(id)) {
+              playChime();
+              showToast("New order received!");
+              break;
+            }
+          }
+        }
+        lastPendingIds = currentPending;
+        initializedOrders = true;
+        renderKPIs();
+        renderOrderFilters();
+        renderOrders();
+      }
+
+      async function loadMenu() {
+        menuItems = await db.getMenuItems();
+        renderOwnerMenu();
+      }
+
+      async function loadAll() {
+        await Promise.all([loadOrders(), loadMenu()]);
+      }
+
+      // Tabs
+      document.getElementById("tabOrdersBtn").addEventListener("click", () => {
+        document.getElementById("ordersSection").classList.remove("hidden");
+        document.getElementById("menuSection").classList.add("hidden");
+        document.getElementById("tabOrdersBtn").className = "px-4 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white";
+        document.getElementById("tabMenuBtn").className = "px-4 py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900";
+      });
+
+      document.getElementById("tabMenuBtn").addEventListener("click", () => {
+        document.getElementById("menuSection").classList.remove("hidden");
+        document.getElementById("ordersSection").classList.add("hidden");
+        document.getElementById("tabMenuBtn").className = "px-4 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white";
+        document.getElementById("tabOrdersBtn").className = "px-4 py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900";
+      });
+
+      document.getElementById("soundToggleBtn").addEventListener("click", (e) => {
+        soundOn = !soundOn;
+        e.target.textContent = soundOn ? "🔔 Sound: ON" : "🔕 Sound: OFF";
+      });
+
+      document.getElementById("refreshBtn").addEventListener("click", () => {
+        loadAll();
+        showToast("Refreshed");
+      });
+
+      document.getElementById("copyCustomerLinkBtn").addEventListener("click", () => {
+        const url = window.location.href.replace(/owner\.html.*$/, "customer.html");
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(() => showToast("Customer link copied!")).catch(() => showToast(url));
+        } else {
+          showToast(url);
+        }
+      });
+
+      document.getElementById("addItemForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = document.getElementById("newItemName").value.trim();
+        const price = Number(document.getElementById("newItemPrice").value);
+        const category = document.getElementById("newItemCategory").value;
+        const image_url = document.getElementById("newItemImage").value;
+        if (!name || !price) return;
+        const size_tag = name.toLowerCase().includes("mega") ? "Mega" : name.toLowerCase().includes("mini") ? "Mini" : "Regular";
+        await db.addMenuItem({ name, price, category, size_tag, image_url, is_available: true });
+        e.target.reset();
+        await loadMenu();
+        showToast("Added " + name + " to menu");
+      });
+
+      db.subscribe(
+        () => loadOrders(),
+        () => loadMenu()
+      );
+      setInterval(loadOrders, 8000);
+    })();
+  </script>
+</body>
+</html>
